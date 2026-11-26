@@ -1,0 +1,3 @@
+target_bandwidth_mbps,measured_tcp_goodput_mbps,tcp_goodput_minus_target_mbps,target_rtt_ms,configured_rtt_ms,measured_rtt_ms,rtt_minus_target_ms,ping_requests,ping_replies,measured_at_utc,warnings
+25,23.90331386510281,-1.096686,30,30,34.8,4.8,5,5,2026-11-26T18:58:00.308781+00:00,
+25,23.907707326263484,-1.092293,15,15,18.9,3.9,5,5,2026-11-26T18:58:16.037099+00:00,

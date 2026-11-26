@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "workload": {
+    "read_size_kib": 64,
+    "payload_seed": 5144
+  },
+  "image": {
+    "layer_format": "tar+gzip"
+  },
+  "strategies": {
+    "full_pull": {
+      "snapshotter": "overlayfs"
+    },
+    "lazy_loading": {
+      "snapshotter": "soci",
+      "index_manifest_version": 2,
+      "span_size_mib": 4,
+      "min_layer_size_mib": 10,
+      "background_fetch": false
+    }
+  },
+  "protocol": {
+    "start_sequence": [
+      "cold",
+      "warm_restart"
+    ],
+    "run_order_seed": 5144,
+    "trial_timeout_s": 1800
+  },
+  "environment": {
+    "platform": "local_linux_vm",
+    "target_vcpus": 4,
+    "target_memory_gib": 16,
+    "storage_backing": "ssd",
+    "min_bandwidth_ratio": 0.7,
+    "rtt_tolerance_ms": 5
+  },
+  "profile": "boundary_bandwidth",
+  "repetitions": 4,
+  "cases": [
+    {
+      "access_density_pct": 80,
+      "access_pattern": "sequential",
+      "bandwidth_mbps": 25,
+      "payload_size_mib": 64,
+      "rtt_ms": 15
+    },
+    {
+      "access_density_pct": 80,
+      "access_pattern": "sequential",
+      "bandwidth_mbps": 25,
+      "payload_size_mib": 64,
+      "rtt_ms": 30
+    },
+    {
+      "access_density_pct": 90,
+      "access_pattern": "sequential",
+      "bandwidth_mbps": 25,
+      "payload_size_mib": 64,
+      "rtt_ms": 15
+    },
+    {
+      "access_density_pct": 90,
+      "access_pattern": "sequential",
+      "bandwidth_mbps": 25,
+      "payload_size_mib": 64,
+      "rtt_ms": 30
+    },
+    {
+      "access_density_pct": 100,
+      "access_pattern": "sequential",
+      "bandwidth_mbps": 25,
+      "payload_size_mib": 64,
+      "rtt_ms": 15
+    },
+    {
+      "access_density_pct": 100,
+      "access_pattern": "sequential",
+      "bandwidth_mbps": 25,
+      "payload_size_mib": 64,
+      "rtt_ms": 30
+    }
+  ]
+}

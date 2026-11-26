@@ -1,0 +1,13 @@
+access_density_pct,access_pattern,bandwidth_mbps,payload_size_mib,rtt_ms,start_state,n,median_delta_total_ms,min_delta_total_ms,max_delta_total_ms
+80,sequential,100,1024,15,cold,4,13196.75,13142.879,13303.251
+80,sequential,100,1024,15,warm_restart,4,-16.83,-50.539,45.018
+80,sequential,100,1024,30,cold,4,9813.128,9612.543,10393.148
+80,sequential,100,1024,30,warm_restart,4,-31.771,-56.579,-23.302
+90,sequential,100,1024,15,cold,4,3654.308,3605.5,3818.24
+90,sequential,100,1024,15,warm_restart,4,-8.095,-20.751,21.993
+90,sequential,100,1024,30,cold,4,-226.808,-634.137,-158.73
+90,sequential,100,1024,30,warm_restart,4,-15.475,-43.545,91.188
+100,sequential,100,1024,15,cold,4,-5588.055,-5682.678,-5441.771
+100,sequential,100,1024,15,warm_restart,4,-12.458,-38.273,6.44
+100,sequential,100,1024,30,cold,4,-10379.724,-10655.435,-10247.048
+100,sequential,100,1024,30,warm_restart,4,-21.22,-105.751,18.357

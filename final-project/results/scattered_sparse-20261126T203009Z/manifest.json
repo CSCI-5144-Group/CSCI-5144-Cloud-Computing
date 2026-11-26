@@ -1,0 +1,110 @@
+{
+  "config_id": "017953ffbe4170af1b14288f57cc12abc14ee7e70c9c74e75403288e885117b0",
+  "catalog": {
+    "build_inputs": {
+      "architecture": "arm64",
+      "layer_format": "tar+gzip",
+      "payload_seed": 5144,
+      "span_size_mib": 4,
+      "min_layer_size_mib": 10,
+      "index_manifest_version": 2,
+      "builder_source_sha256": "bda04b3b3a9db518fc8f58924b98a2c31efe78f163e1ea1e43f4add6d581c287",
+      "reader_source_sha256": "26c9f2c66ff078c367b8cc63de2ca2614cccd57e689999a25ddf7c80665f1f56"
+    },
+    "build_id": "1c9fb9e0cdd27e03f958677ee94c6fafe9dae6dcb60b405ee85449c6d48bf3b3",
+    "images": {
+      "64": {
+        "full_pull": {
+          "digest": "sha256:f4fcf4eaad32b8868844c546a5a32d809a93233d7f5ee0a22bf4e88f127e6371",
+          "size": 563,
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "platform": {
+            "architecture": "arm64",
+            "os": "linux"
+          }
+        },
+        "lazy_loading": {
+          "mediaType": "application/vnd.oci.image.index.v1+json",
+          "digest": "sha256:127c88e605ac5af4c1c9cd28805b8af0e01141efebaec34adfa91f660ee32f11",
+          "size": 801
+        },
+        "layers": [
+          {
+            "digest": "sha256:1263e73a6f82153f76f37df36feb6697242bbeb65062910551ce56318d6d49c6",
+            "size": 298152,
+            "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip"
+          },
+          {
+            "digest": "sha256:2f83b8593ca8ca6d0ece1e5d2aaa4a7a2a61354ab80ee351f6d014822e72e34c",
+            "size": 67129523,
+            "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip"
+          }
+        ],
+        "manifests": {
+          "sha256:f4fcf4eaad32b8868844c546a5a32d809a93233d7f5ee0a22bf4e88f127e6371": "application/vnd.oci.image.manifest.v1+json",
+          "sha256:127c88e605ac5af4c1c9cd28805b8af0e01141efebaec34adfa91f660ee32f11": "application/vnd.oci.image.index.v1+json",
+          "sha256:128f1eec20bff0d261352b6d474a03196920dc4bea67b1854291288886e7ec73": "application/vnd.oci.image.manifest.v1+json",
+          "sha256:90364f585b547f18a29b60ef3b335e8e7160d5e76f34a8acbf2f4f3e9893aa9f": "application/vnd.oci.image.manifest.v1+json"
+        }
+      },
+      "1024": {
+        "full_pull": {
+          "digest": "sha256:b1a25f9153120169782fdf6a2a8adacce5ffe0e212ed516f449e1aea2c8cc4da",
+          "size": 565,
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "platform": {
+            "architecture": "arm64",
+            "os": "linux"
+          }
+        },
+        "lazy_loading": {
+          "mediaType": "application/vnd.oci.image.index.v1+json",
+          "digest": "sha256:9f2829089338113f965412288a5171eeca9cdc7063e8ed99c61749755b3ad54d",
+          "size": 801
+        },
+        "layers": [
+          {
+            "digest": "sha256:1263e73a6f82153f76f37df36feb6697242bbeb65062910551ce56318d6d49c6",
+            "size": 298152,
+            "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip"
+          },
+          {
+            "digest": "sha256:22f827e7c20656ad59934ba552b5ad33414231ceffcde2c83cf2633b42e581ec",
+            "size": 1074069539,
+            "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip"
+          }
+        ],
+        "manifests": {
+          "sha256:b1a25f9153120169782fdf6a2a8adacce5ffe0e212ed516f449e1aea2c8cc4da": "application/vnd.oci.image.manifest.v1+json",
+          "sha256:9f2829089338113f965412288a5171eeca9cdc7063e8ed99c61749755b3ad54d": "application/vnd.oci.image.index.v1+json",
+          "sha256:8fad5f2282007c39d6aa780d93a07e2946854d11e88351e1c015fba95710a7ca": "application/vnd.oci.image.manifest.v1+json",
+          "sha256:cea8f49b6696f40bee63d18f78571e99c768d1b19a24c9dd7fb9f66f74688ddf": "application/vnd.oci.image.manifest.v1+json"
+        }
+      }
+    },
+    "tools": {
+      "cc": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0\nCopyright (C) 2023 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
+      "soci": "soci version v0.16.1 61147fe7c929afc7080a40d4468ff0f221e68e4c"
+    }
+  },
+  "tool_versions": {
+    "containerd": "containerd github.com/containerd/containerd/v2 v2.4.2 b7a25261e029d68978bbf290df0a62fc819b3c51",
+    "nerdctl": "nerdctl version 2.1.6",
+    "soci-snapshotter-grpc": "soci-snapshotter-grpc version v0.16.1 61147fe7c929afc7080a40d4468ff0f221e68e4c",
+    "runc": "runc version 1.5.2\ncommit: v1.5.2-0-g29dd3dc\nspec: 1.3.0\ngo: go1.26.10\nlibseccomp: 2.6.0",
+    "ip": "ip utility, iproute2-6.1.0, libbpf 1.3.0",
+    "tc": "tc utility, iproute2-6.1.0, libbpf 1.3.0",
+    "iperf3": "iperf 3.16 (cJSON 1.7.15)\nLinux lima-cc-final 6.8.0-147-generic #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:39:52 UTC 2026 aarch64\nOptional features available: CPU affinity setting, IPv6 flow label, SCTP, TCP congestion algorithm setting, sendfile / zerocopy, socket pacing, authentication, bind to device, support IPv4 don't fragment, POSIX threads"
+  },
+  "kernel": "6.8.0-147-generic",
+  "architecture": "aarch64",
+  "python": "3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]",
+  "hostname": "lima-cc-final",
+  "host_label": "local-arm64-vz-ssd",
+  "guest_cpuinfo": "processor\t: 0\nBogoMIPS\t: 48.00\nFeatures\t: fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics fphp asimdhp cpuid asimdrdm jscvt fcma lrcpc dcpop sha3 asimddp sha512 asimdfhm dit uscat ilrcpc flagm sb paca pacg dcpodp flagm2 frint i8mm bf16 bti afp rpres ebf16\nCPU implementer\t: 0x61\nCPU architecture: 8\nCPU variant\t: 0x0\nCPU part\t: 0x000\nCPU revision\t: 0",
+  "guest_vcpus": 4,
+  "guest_meminfo": "MemTotal:       16342328 kB",
+  "implementation_id": "af612001ecd01e27b2ae256539528e8734b486e987bc531570de7a3aed47426d",
+  "reset": "fresh_daemon_stores",
+  "storage_filesystem": "ext2/ext3"
+}

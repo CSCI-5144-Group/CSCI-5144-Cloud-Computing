@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "matrix": {
+    "access_density_pct": [1, 5, 10, 40, 60, 70, 75, 80, 85, 90, 100],
+    "access_pattern": ["sequential", "random_scattered"],
+    "bandwidth_mbps": [25, 100],
+    "payload_size_mib": [64, 1024],
+    "rtt_ms": [15, 30]
+  },
+  "workload": {
+    "read_size_kib": 64,
+    "payload_seed": 5144
+  },
+  "image": {
+    "layer_format": "tar+gzip"
+  },
+  "strategies": {
+    "full_pull": {
+      "snapshotter": "overlayfs"
+    },
+    "lazy_loading": {
+      "snapshotter": "soci",
+      "index_manifest_version": 2,
+      "span_size_mib": 4,
+      "min_layer_size_mib": 10,
+      "background_fetch": false
+    }
+  },
+  "protocol": {
+    "start_sequence": ["cold", "warm_restart"],
+    "run_order_seed": 5144,
+    "trial_timeout_s": 1800
+  },
+  "environment": {
+    "platform": "local_linux_vm",
+    "target_vcpus": 4,
+    "target_memory_gib": 16,
+    "storage_backing": "ssd",
+    "min_bandwidth_ratio": 0.70,
+    "rtt_tolerance_ms": 5
+  },
+  "profiles": {
+    "pilot": {
+      "repetitions": 1,
+      "select": {
+        "access_density_pct": [80],
+        "access_pattern": ["random_scattered"]
+      },
+      "extra_cases": [
+        {
+          "access_density_pct": 10,
+          "access_pattern": "sequential",
+          "bandwidth_mbps": 25,
+          "payload_size_mib": 1024,
+          "rtt_ms": 30
+        }
+      ]
+    },
+    "main": {
+      "repetitions": 3,
+      "select": {
+        "access_density_pct": [10, 40, 80]
+      }
+    },
+    "boundary": {
+      "repetitions": 8,
+      "select": {
+        "access_density_pct": [80, 90, 100],
+        "access_pattern": ["sequential"],
+        "bandwidth_mbps": [100],
+        "payload_size_mib": [64],
+        "rtt_ms": [15, 30]
+      }
+    },
+    "boundary_refine": {
+      "repetitions": 8,
+      "select": {
+        "access_density_pct": [60, 70, 75, 80, 85, 90, 100],
+        "access_pattern": ["sequential"],
+        "bandwidth_mbps": [100],
+        "payload_size_mib": [64],
+        "rtt_ms": [15, 30]
+      }
+    },
+    "boundary_bandwidth": {
+      "repetitions": 4,
+      "select": {
+        "access_density_pct": [80, 90, 100],
+        "access_pattern": ["sequential"],
+        "bandwidth_mbps": [25],
+        "payload_size_mib": [64],
+        "rtt_ms": [15, 30]
+      }
+    },
+    "boundary_size": {
+      "repetitions": 4,
+      "select": {
+        "access_density_pct": [80, 90, 100],
+        "access_pattern": ["sequential"],
+        "bandwidth_mbps": [100],
+        "payload_size_mib": [1024],
+        "rtt_ms": [15, 30]
+      }
+    },
+    "scattered_sparse": {
+      "repetitions": 4,
+      "select": {
+        "access_density_pct": [1, 5, 10],
+        "access_pattern": ["random_scattered"],
+        "bandwidth_mbps": [100],
+        "payload_size_mib": [64, 1024],
+        "rtt_ms": [15, 30]
+      }
+    }
+  }
+}
