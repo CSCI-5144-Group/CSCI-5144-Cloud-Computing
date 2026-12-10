@@ -1,0 +1,7 @@
+Key distribution: [9967, 10020, 10013]; 16 connections per node
+Node 0: 275402 successful, 0 errors, 137696 ops/s
+Node 1: 344908 successful, 0 errors, 172447 ops/s
+Node 2: 372884 successful, 0 errors, 186435 ops/s
+
+transport,mode,connections,client_threads,keys,value_bytes,seconds,attempts,successful,errors,set_attempts,get_attempts,throughput_ops_s,mean_latency_ms,success_mean_ms,error_rate_pct,node0_ok,node1_ok,node2_ok
+in_memory_test,mixed,48,3,30000,128,2.000078,993194,993194,0,496597,496597,496577.51,0.096454,0.096454,0.0000,275402,344908,372884

@@ -1,0 +1,24 @@
+{
+  "workers": [
+    3
+  ],
+  "client_threads": [
+    3
+  ],
+  "server_threads": 2,
+  "keys": 30000,
+  "bytes": 128,
+  "seconds": 1.0,
+  "warmup": 0.0,
+  "trials": 1,
+  "mode": "mixed",
+  "nodes": "127.0.0.1:18081,127.0.0.1:18082,127.0.0.1:18083",
+  "external": false,
+  "in_memory_test": false,
+  "offline": true,
+  "output": "results/tcp-preflight",
+  "host": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "cpu_count": 10,
+  "timestamp_utc": "20261209-063703-387658Z",
+  "rustc": "rustc 1.86.0 (05f9846f8 2025-03-31)"
+}

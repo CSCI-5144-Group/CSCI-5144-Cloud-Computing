@@ -1,0 +1,17 @@
+[package]
+name = "kv4"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.86"
+description = "Performance-oriented fixed three-node sharded HTTP key-value store"
+
+[dependencies]
+bytes = "=1.10.1"
+hyper = { version = "=0.14.32", default-features = false, features = ["client", "server", "http1", "tcp", "stream"] }
+serde = { version = "=1.0.219", features = ["derive"] }
+serde_json = { version = "=1.0.140", features = ["raw_value"] }
+tokio = { version = "=1.44.2", features = ["rt-multi-thread", "net", "io-util", "time", "sync"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

@@ -1,0 +1,7 @@
+Key distribution: [9967, 10020, 10013]; 64 connections per node
+Node 0: 510432 successful, 0 errors, 51038 ops/s
+Node 1: 510378 successful, 0 errors, 51033 ops/s
+Node 2: 510382 successful, 0 errors, 51033 ops/s
+
+transport,mode,connections,client_threads,keys,value_bytes,seconds,attempts,successful,errors,set_attempts,get_attempts,throughput_ops_s,mean_latency_ms,success_mean_ms,error_rate_pct,node0_ok,node1_ok,node2_ok
+tcp_http1,mixed,192,3,30000,128,10.001005,1531192,1531192,0,765596,765596,153103.81,1.253758,1.253758,0.0000,510432,510378,510382

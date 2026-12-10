@@ -1,0 +1,1 @@
+A server exited; check node logs in the results directory.

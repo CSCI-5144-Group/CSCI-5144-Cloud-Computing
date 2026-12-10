@@ -1,0 +1,21 @@
+x-node: &node
+  build: .
+  image: kv4:local
+  restart: "no"
+
+services:
+  node0:
+    <<: *node
+    command: ["0", "0.0.0.0:8080", "${SERVER_THREADS:-2}"]
+    ports:
+      - "127.0.0.1:18081:8080"
+  node1:
+    <<: *node
+    command: ["1", "0.0.0.0:8080", "${SERVER_THREADS:-2}"]
+    ports:
+      - "127.0.0.1:18082:8080"
+  node2:
+    <<: *node
+    command: ["2", "0.0.0.0:8080", "${SERVER_THREADS:-2}"]
+    ports:
+      - "127.0.0.1:18083:8080"
