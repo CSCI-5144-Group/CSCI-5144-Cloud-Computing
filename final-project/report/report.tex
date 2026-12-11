@@ -1,0 +1,307 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[T1]{fontenc}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+
+\title{\huge When Should Containers Use Lazy Loading? \\ A Data-Driven Analysis of Container Startup Strategies}
+
+\author{\IEEEauthorblockN{Cheng-si He, Shan-Jou Chen, Kuan-Wen Chen}
+\IEEEauthorblockA{University of Minnesota\\
+\{he000781, che00481, che00355\}@umn.edu}}
+
+\maketitle
+
+\begin{abstract}
+Container startup is dominated by image pulling, yet most of a pulled image is never read. Lazy loading fetches image data on demand and removes the up-front download, but on-demand fetches during execution can erase that advantage. We measure where the trade-off tips by comparing containerd Full Pull (OverlayFS) against SOCI lazy loading (soci-snapshotter v2) on one controlled local Linux VM, varying access density, access pattern, bandwidth, round-trip time, and payload size, under cold and warm restarts. Across six campaigns totaling 400 paired cold starts and 1{,}600 timed starts with no failures, lazy loading reached the workload sooner in every cold start (a median head start of 5.2~s at 64~MiB and 89.5~s at 1~GiB), but total-time outcomes depended sharply on how the workload reads the image. For sequential access the strategies cross over near 82.5\% density; for random-scattered access Full Pull wins at almost every density, because scattered reads pull nearly the whole payload anyway. A standardized regression ranks access pattern and density far above the network factors, and a logistic model using only pre-startup features predicts the faster strategy with a condition-grouped ROC-AUC of 0.86; a deterministic two-line rule reaches 91.2\%. The result turns ``when should containers use lazy loading?'' into a boundary operators can evaluate before a container starts --- principally access density and access pattern --- with sequential access below $\sim$82.5\% density favoring lazy loading and scattered access favoring Full Pull.
+\end{abstract}
+
+\section{Introduction}
+Pulling a container image is the single largest component of cold-start latency, and most of the downloaded bytes are never touched~\cite{ref1}. Lazy loading addresses this by starting the container immediately and fetching image data on demand~\cite{ref2,ref9,ref12,ref13}, and it is used in production at scale~\cite{ref14}. The catch is that the saved download can be paid back later: when an application reads most of its image, or issues many small remote reads during execution, the per-request overhead can make lazy loading slower end to end than a full pull.
+
+How an application reads the image matters as much as how much of it is read. A sequential workload reads nearby blocks that can share the same fetched data, whereas a scattered workload can touch many different regions while reading the same number of bytes, forcing lazy loading to fetch far more than the logical read size suggests. Bandwidth governs how long those bytes take to transfer, and round-trip time governs how long each remote request waits for a response.
+
+Prior work establishes the pieces of this trade-off separately. SOCI reports an access-density crossover in a single network setting~\cite{ref9}; Starlight varies bandwidth and round-trip time but not access density~\cite{ref4}. What is missing is how the crossover moves when access density and network conditions change together, and whether the better strategy can be decided before a container starts.
+
+\textbf{Goals (Q1).} We set out to (i) measure the Full Pull versus lazy-loading trade-off across the factors that plausibly move it, (ii) locate the crossover where the preferred strategy changes, and (iii) test whether that choice is predictable from conditions known before startup.
+
+\textbf{Hypothesis (Q0).} The faster loading strategy is governed by a predictable crossover driven mainly by how much of the image is read and how it is read --- access density and pattern --- with payload size and network capacity acting as amplifiers rather than deciders.
+
+\textbf{Contributions.} (1) A paired, full-factorial measurement of containerd Full Pull against SOCI lazy loading over access density, pattern, bandwidth, RTT, and payload size, on one fixed host, with cold and warm restarts (400 cold pairs, zero failures). (2) A located sequential crossover near 82.5\% density, and evidence that scattered access collapses lazy loading's benefit at all but the sparsest densities. (3) A regression that ranks the factors and a pre-startup classifier (condition-grouped ROC-AUC 0.86) reducible to a two-line operator rule at 91.2\%.
+
+\begin{table*}[t]
+\caption{Experimental factors.}
+\label{tab:factors}
+\centering
+\begin{tabular}{@{}l l p{10.5cm}@{}}
+\toprule
+Factor & Levels & Definition \\
+\midrule
+Access density & 1--100\% (swept) & Unique payload bytes read / uncompressed payload bytes \\
+Access pattern & Sequential, random-scattered & Sequential reads a contiguous prefix; scattered samples blocks across the payload. Both use 64~KiB reads \\
+Bandwidth & 25, 100 Mbps & Registry-to-client rate (calibrated) \\
+RTT & 15, 30 ms & Round-trip time, client to registry (measured) \\
+Payload size & 64 MiB, 1 GiB & Uncompressed payload \\
+Cache state & Cold, warm restart & Measured in order within each strategy sequence \\
+Strategy & Full Pull, Lazy Loading & OverlayFS vs SOCI \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Background and Related Work}
+\textbf{Loading strategies.} Image pulling is a major cause of slow startup; Slacker observed that pulling accounts for about 76\% of container start time while little of the data is used~\cite{ref1}. This motivated lazy loading, which starts a container before its image is fully present. DADI~\cite{ref2}, eStargz~\cite{ref12}, Nydus~\cite{ref13}, and SOCI~\cite{ref9} implement on-demand image access, and AWS Lambda applies it at production scale~\cite{ref14}. Full Pull remains the default: containerd with the OverlayFS snapshotter downloads and unpacks every layer before start. We compare that default against SOCI, which indexes a standard OCI layer so individual byte ranges can be fetched on demand.
+
+\textbf{Factors that move the trade-off.} SOCI shows lazy loading loses its advantage as a larger fraction of the image is read~\cite{ref9}. Starlight shows bandwidth and RTT shape provisioning time over the WAN~\cite{ref4}. Cache state can shift lazy loading's cost from startup into runtime~\cite{ref10}, and remote byte and request counts help explain the differences~\cite{ref5}. These factors span the workload, image, network, cache, system, and runtime categories we identified in our proposal.
+
+\textbf{Performance modeling.} Container performance can be estimated from system and network features; Majeed et al. predict offloading time from image size, bandwidth, and latency~\cite{ref8}, which motivates a regression treatment. SOCI and recent work show the two strategies trade places under different conditions~\cite{ref9,ref10}.
+
+\textbf{Gap.} No prior study varies access density and network conditions together to show how the crossover moves, nor asks whether the better strategy can be chosen before startup. We fill that gap experimentally, rather than by proposing a new loading system.
+
+\section{Experimental Design}
+\textbf{A smaller benchmark.} In our midterm presentation we proposed testing 4{,}320 combinations of workload settings, payload sizes, network conditions, and cache states. Following midterm feedback we narrowed the main benchmark to 48 settings: three access densities and two choices each for read pattern, payload size, bandwidth, and RTT (Table~\ref{tab:factors}). Including cold and warm starts gives 96 setting and cache-state combinations before counting strategies or repetitions, and we kept the VM hardware, storage, read size, and SOCI settings fixed. The main run repeated each setting three times; we then ran five follow-up experiments. The first two tested additional sequential densities to see which strategy finished sooner as reads covered more of the payload; the next two tested a lower bandwidth and a larger payload, changing one factor at a time; and the last tested scattered reads at 1\% and 5\% density and repeated the main benchmark's 10\% setting for comparison. Table~\ref{tab:runs} lists the settings used in each run. Each run used both 15 and 30~ms target RTTs, and each pair is one cold launch and one warm restart for each strategy; the six runs produced 400 pairs and 1{,}600 valid timed launches.
+
+\begin{table*}[t]
+\caption{Benchmark settings and completed pairs by run. Each run also crossed 15 and 30~ms target RTTs; a pair is one cold launch and one warm restart per strategy.}
+\label{tab:runs}
+\centering
+\footnotesize
+\begin{tabular}{@{}lllllrr@{}}
+\toprule
+Run & Read pattern & Payload (MiB) & Density (\%) & Bandwidth (Mbps) & Repeats & Pairs \\
+\midrule
+Main & Both & 64, 1{,}024 & 10, 40, 80 & 25, 100 & 3 & 144 \\
+Initial boundary & Sequential & 64 & 80, 90, 100 & 100 & 8 & 48 \\
+Boundary refinement & Sequential & 64 & 60, 70, 75, 80, 85, 90, 100 & 100 & 8 & 112 \\
+Lower bandwidth & Sequential & 64 & 80, 90, 100 & 25 & 4 & 24 \\
+Larger payload & Sequential & 1{,}024 & 80, 90, 100 & 100 & 4 & 24 \\
+Sparse scattered & Scattered & 64, 1{,}024 & 1, 5, 10 & 100 & 4 & 48 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\textbf{Images and read workloads.} We built two OCI images, each with a small layer holding a C program and a separate gzip-compressed layer holding a generated binary built from a fixed random seed so it can be rebuilt. The uncompressed payloads were 64~MiB and 1~GiB; for each size we verified that the Full Pull and SOCI variants carried the same ordered layer digests, so both strategies use identical layers. The SOCI index (Index Manifest v2) used 4~MiB spans and indexed layers of at least 10~MiB (both payload layers qualified), and background fetching was disabled so we could observe the traffic caused by demand reads. The C program read 64~KiB at a time: sequential reads moved forward through consecutive blocks from the start of the file, while scattered reads picked blocks across the file in random order. Access density is the fraction of distinct uncompressed payload bytes the program reads; the runner rounded the requested density down to a whole number of blocks and recorded the actual fraction. All four launches in a pair used the same trace --- the list of file positions read.
+
+\textbf{Test platform and network.} All six benchmarks ran on one native ARM64 Lima VM with Ubuntu 24.04, four vCPUs, about 15.6~GiB of guest memory, and SSD-backed storage, using containerd 2.4.2, nerdctl 2.1.6, and runc 1.5.2. Full Pull used the OverlayFS snapshotter; lazy loading used soci-snapshotter 0.16.1. The registry stayed in a separate network namespace in the same guest, and the runner executed one strategy sequence at a time. Linux traffic control added half the target RTT in each direction on the private registry link and capped the rate toward the client. Before each run we took the median of five ping replies per setting and measured goodput with a 10~s single-stream iperf3 test from registry to client after a 3~s warmup, saving measured values alongside the targets (for example, the sparse scattered run measured 20.6 and 38.6~ms at the 15 and 30~ms targets).
+
+\textbf{Running a matched pair.} A matched pair compares both strategies at one setting. The runner shuffled the order of settings within each repetition and alternated which strategy went first across repetitions. Before each strategy we reset client-side containerd, nerdctl, and SOCI state where applicable; the registry was warmed beforehand and kept its cache across client resets, and the guest kernel stayed running, so a cold trial means fresh client state. After the cold container exited we launched a new container with the same trace --- a warm restart reusing the local image and caches left by that strategy's cold launch --- then reset the client before the other strategy. A pair was valid only if all four launches read the expected bytes and produced the same checksum; we also verified each cold path (SOCI created a fresh FUSE mount and received at least one HTTP~206 partial response for the payload layer, and Full Pull received at least the whole compressed payload layer before the workload began).
+
+\textbf{Measurements and comparison.} The timer starts just before the cold pull or warm launch; the reader prints READY just before opening the payload and DONE after the last read and checksum update. Startup latency is launch to READY, workload time is READY to DONE, and total time is launch to DONE --- our main measure of which strategy finishes sooner. For requests between launch and DONE we count registry requests and partial (HTTP~206) responses and sum the bytes the registry writes, assigning each request to startup or workload by when it began; counting the payload layer's traffic separately lets us compare bytes read against compressed bytes sent. Within each pair and start state we subtract Lazy Loading (SOCI) total time from Full Pull total time to form $\Delta$; a positive $\Delta$ means lazy loading finished sooner. For each setting we report the median, the observed range, and each strategy's win count, holding other factors fixed when comparing densities; a median that changes sign between adjacent densities marks an observed crossover.
+
+\section{Results}
+
+\subsection{Descriptive statistics}
+We recorded 800 paired observations, 400 cold starts and 400 warm restarts, and published the dataset.\footnote{\url{https://github.com/CSCI-5144-Group/CSCI-5144-Cloud-Computing/blob/main/final-project/results/all-paired-differences.csv}} All figures are counts or medians over these pairs; a positive total-time difference ($\Delta = \text{full} - \text{lazy}$) means lazy loading finished sooner. Table~\ref{tab:coldwarm} contrasts the two cache states. On cold starts, Full Pull has the lower median total time (6{,}908~ms versus 7{,}967~ms for Lazy Loading), yet Lazy Loading has the lower \emph{mean} (47{,}526~ms versus 58{,}619~ms). It is because a few large, slow cells stretch the averages apart, and among those it is the sequentially-read ones where Lazy Loading saves the most, enough to outweigh the equally expensive scattered cells, where Full Pull wins.
+
+Because every cold start ran under both strategies on the same trace, we compare them pair by pair rather than by subtracting the two column medians of Table~\ref{tab:coldwarm}. The typical per-pair gap, the median of $|\text{full}-\text{lazy}|$, is 1{,}478~ms. Lazy Loading's advantage is largest at the start: it reaches READY 5{,}498~ms sooner, because it skips the up-front image download. That head start then shrinks to the 1{,}478~ms end-to-end gap, because Lazy Loading pays part of it back as on-demand fetches while the workload runs. This means reaching READY first is not the same as finishing first.
+
+The warm column of Table~\ref{tab:coldwarm} tells the opposite story: the image is already cached, so neither strategy fetches anything and both finish near 70~ms, a median 5.6~ms apart. Full Pull is now the nominally faster of the two, winning 64\% of warm pairs to Lazy Loading's 36\%. This small residual is Lazy Loading's own snapshotter overhead and grows with image size, from a median $-1.4$~ms at 64~MiB to $-10.3$~ms at 1~GiB. Because the two cache states behave so differently, every analysis that follows --- the access-pattern, density, and per-parameter breakdowns (Tables~\ref{tab:pattern}--\ref{tab:params}), the logistic regression (Table~\ref{tab:logit}), the feature-importance ranking (Table~\ref{tab:effects}), and the two-line decision rule --- is computed on the 400 cold pairs, with warm figures reported only for contrast.
+
+\begin{table}[t]
+\caption{Cold start vs.\ warm restarts, 400 pairs each.}
+\label{tab:coldwarm}
+\centering
+\footnotesize
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Metric (median unless noted) & Cold & Warm \\
+\midrule
+Full Pull total time & 6{,}908~ms & 69~ms \\
+\quad mean & 58{,}619~ms & 75~ms \\
+Lazy Loading total time & 7{,}967~ms & 71~ms \\
+\quad mean & 47{,}526~ms & 79~ms \\
+Startup lead (lazy sooner) & 5{,}498~ms & $-2.3$~ms \\
+Paired difference $|\Delta_{\text{total}}|$ & 1{,}478~ms & 5.6~ms \\
+Lazy win rate (total time) & 42\% & 36\% \\
+Payload fetched at launch & $\sim$67~MB & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table*}[t]
+\caption{Access pattern in main run vs all pairs for cold start and warm restart.}
+\label{tab:pattern}
+\centering
+\begin{tabular}{@{}lrrrrl@{}}
+\toprule
+ & \multicolumn{2}{c}{Lazy win (cold)} & \multicolumn{2}{c}{Lazy win (warm)} & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Access pattern & Main run & All pairs & Main run & All pairs & Median payload lazy fetched (cold) \\
+\midrule
+Sequential & 70/72 (97\%) & 153/280 (55\%) & 21/72 (29\%) & 106/280 (38\%) & $\sim$11--81\% of full \\
+Random-scattered & 0/72 (0\%) & 16/120 (13\%) & 28/72 (39\%) & 37/120 (31\%) & $\sim$100\% of full \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\textbf{Access pattern (Table~\ref{tab:pattern}).} On the balanced main-run grid, lazy loading won 70 of 72 cold sequential pairs (97\%) and 0 of 72 scattered pairs (0\%), fetching a median 11--81\% of the image under sequential access and $\sim$100\% under scattered. Pooled over all campaigns the cold rates are 55\% (153/280) and 13\% (16/120). Warm win rates are near-random throughout: 29\% and 39\% on the main run, 38\% and 31\% over all pairs.
+
+\textbf{Access density (Table~\ref{tab:crossover}).} With pattern fixed to sequential at 64~MiB/100~Mbps, lazy loading's cold win rate declines with access density, from 100\% at 10--40\% to 58\% at 80\% and 0\% by 90\%; the one exception, an 81\% cell at 75\%, is small-sample jitter (16 pairs, a two-pair swing) rather than a real reversal, since the median gap keeps shrinking across the same rows. The table brackets the 50\% crossing between the 80\% row (58\%) and the 85\% row (12\%); a logistic fit to all sequential cold runs places it at 82.5\% density. Below that density lazy loading wins the majority of pairs; above it Full Pull does. The warm column shows no trend (33 to 56\%): caching removes the crossover entirely.
+
+\textbf{Scattered density (Table~\ref{tab:scattered}).} The payload-fetched column explains the contrast with sequential access: a scattered read already pulls 48\% of the image at 1\% logical density and 97\% by 5\%, saturating almost at once because each small read lands in a different 4 MiB span. Lazy loading therefore wins only at 1\% and loses from 5\% upward, a crossover near 1\% rather than the 82.5\% of sequential access.
+
+\textbf{Network and image factors (Table~\ref{tab:params}).} Marginalized over access pattern, payload, bandwidth, and RTT barely move the cold win rate (0.34 to 0.50), because averaging the sequential and scattered regimes together washes them out. The flatness is marginal only: the same factors strongly scale the \emph{magnitude} of the difference (Table~\ref{tab:effects}) even though they seldom change the winner. Warm win rates are similarly flat, with payload the one exception (0.41 to 0.23; median $-1.4$ to $-10.3$~ms), which is the residual snapshotter overhead that grows with image size.
+
+\begin{table}[t]
+\caption{Win rate by access density for sequential access at 64~MiB Payload size and 100~Mbps Bandwidth.}
+\label{tab:crossover}
+\centering
+\footnotesize
+\begin{tabular}{@{}rrr@{}}
+\toprule
+Access density & Lazy win (cold) & Lazy win (warm) \\
+\midrule
+10\% & 100\% & 33\% \\
+40\% & 100\% & 50\% \\
+60\% & 94\% & 38\% \\
+70\% & 69\% & 56\% \\
+75\% & 81\% & 44\% \\
+80\% & 58\% & 39\% \\
+85\% & 12\% & 44\% \\
+90\% & 0\% & 44\% \\
+100\% & 0\% & 47\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Random-scattered access by access density: cold payload fetched and win rate, with the warm win rate for contrast.}
+\label{tab:scattered}
+\centering
+\footnotesize
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+Access density & Payload fetched(cold) & Lazy win(cold) & Lazy win(warm) \\
+\midrule
+1\% & 48\% & 100\% & 25\% \\
+5\% & 97\% & 0\% & 19\% \\
+10\% & 100\% & 0\% & 28\% \\
+40\% & 100\% & 0\% & 25\% \\
+80\% & 100\% & 0\% & 54\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table*}[t]
+\caption{Marginal win rate and median $\Delta$ by network and image factor, cold vs warm; each row marginalizes over all other factors (all 400 pairs). Cold $\Delta$ is in seconds; warm $\Delta$ in milliseconds.}
+\label{tab:params}
+\centering
+\footnotesize
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+ & & \multicolumn{2}{c}{Cold} & \multicolumn{2}{c}{Warm} \\
+\cmidrule(lr){3-4}\cmidrule(l){5-6}
+Factor & Level & Win rate & Median $\Delta$ (s) & Win rate & Median $\Delta$ (ms) \\
+\midrule
+Payload size & 64~MiB & 0.40 & $-0.4$ & 0.41 & $-1.4$ \\
+ & 1~GiB & 0.47 & $-1.0$ & 0.23 & $-10.3$ \\
+Bandwidth & 25~Mbps & 0.50 & $+0.2$ & 0.38 & $-1.8$ \\
+ & 100~Mbps & 0.40 & $-0.4$ & 0.35 & $-3.0$ \\
+RTT & 15~ms & 0.50 & $0.0$ & 0.37 & $-2.9$ \\
+ & 30~ms & 0.34 & $-0.6$ & 0.34 & $-2.8$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Logistic regression}
+Table~\ref{tab:logit} reports a logistic regression that predicts the cold-start winner from the five pre-startup features (access density, access pattern, bandwidth, payload, RTT), scored as pooled out-of-fold ROC-AUC under 5-fold cross-validation grouped by experimental condition (76 groups, so no condition appears in both training and test; standardized features, L2 regularization). Discrimination is strong on cold starts (AUC 0.86; 95\% grouped-bootstrap CI about [0.75, 0.94]), near chance on warm restarts (0.58), and diluted when the two are pooled (0.65); single-split cold accuracy ranges 0.79--0.86. A deterministic two-line rule distilled from the crossover --- sequential and density $\le$ 80\% (the nearest tested level below the 82.5\% logistic crossover) $\rightarrow$ lazy; scattered and density $\le$ 1\% $\rightarrow$ lazy; otherwise Full Pull --- reaches 91.2\% accuracy, and the same 91.2\% under leave-one-condition-out cross-validation (LOCO-CV, both thresholds refit per split).
+
+\begin{table}[t]
+\caption{Logistic prediction of the winner from pre-startup features. Pooled out-of-fold ROC-AUC under 5-fold cross-validation grouped by experimental condition.}
+\label{tab:logit}
+\centering
+\footnotesize
+\begin{tabular}{@{}lr@{}}
+\toprule
+Data split & ROC-AUC \\
+\midrule
+Cold (400 pairs) & 0.86 \\
+Warm (400 pairs) & 0.58 \\
+Pooled (800) & 0.65 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Feature importance}
+Table~\ref{tab:effects} ranks the cold-start factors by two standardized measures: an OLS on $\Delta$ ($R^2 \approx 0.43$, in seconds shifted toward lazy per standard deviation) and the logistic model's standardized coefficients. Access pattern and density carry the largest magnitudes under both ($+29.2$ and $-24.2$~s/SD for the OLS; $+4.90$ and $-4.11$ for the logistic); payload size and bandwidth are large for the OLS ($+16.1$ and $-13.4$~s/SD) but small for the logistic ($+0.46$ and $-0.43$); RTT is smallest ($-0.8$~s/SD, $-0.57$). Refitting both models on the 400 warm restarts collapses every effect toward zero: the largest logistic coefficient falls from 4.90 to 0.34, the OLS effects round to 0.00~s/SD, and the warm OLS explains almost none of the variance ($R^2 \approx 0.09$ versus 0.43 for cold).
+
+\begin{table}[t]
+\caption{Feature importance, standardized. OLS effect on $\Delta$ (seconds per SD) is reported for cold pairs; logistic coefficients are shown for both cache states. On warm restarts every coefficient collapses toward zero.}
+\label{tab:effects}
+\centering
+\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & OLS effect & \multicolumn{2}{c}{Logistic coef.} \\
+\cmidrule(l){3-4}
+Factor & (s / SD) & Cold & Warm \\
+\midrule
+Access pattern (sequential) & $+29.2$ & $+4.90$ & $-0.09$ \\
+Access density & $-24.2$ & $-4.11$ & $+0.25$ \\
+Payload size & $+16.1$ & $+0.46$ & $-0.34$ \\
+Bandwidth & $-13.4$ & $-0.43$ & $-0.09$ \\
+RTT & $-0.8$ & $-0.57$ & $-0.06$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Analysis}
+\textbf{Cold start vs.\ warm restart (Table~\ref{tab:coldwarm}).} On cold starts lazy loading's benefit is real but front-loaded: skipping the up-front download lets it reach READY a median 5{,}498~ms sooner, but it repays part of that lead as demand fetches while the workload runs, so the end-to-end gap shrinks to 1{,}478~ms. The median/mean split (Full Pull the lower median, Lazy Loading the lower mean) reflects the same thing: a few expensive cells, where lazy loading saves most, pull the averages apart. On warm restarts the download that lazy loading exists to avoid is already cached, so the strategies are effectively identical; the few-millisecond residual leaning to Full Pull is lazy loading's own snapshotter overhead --- its on-demand mount and metadata layer persist with nothing to fetch, and grow weakly with image size.
+
+\textbf{Access pattern (Table~\ref{tab:pattern}).} Access pattern decides the \emph{sign} of the result because lazy loading's advantage is exactly the bytes it avoids transferring. Sequential access reads a contiguous prefix, so lazy loading fetches only that prefix and keeps its lead until the read fraction nears the whole image. Random-scattered access defeats this: the unit of transfer is the 4~MiB span, not the logical read, so a scattered 64~KiB read touches nearly every span and lazy loading moves essentially the whole payload anyway, plus per-request overhead. The main-run columns isolate this effect by holding the density grid fixed across both patterns; the pooled all-pairs rates are lower (55\% and 13\%) only because the boundary campaigns sampled different densities for each pattern --- sequential toward the high-density region where lazy loses, scattered toward the 1\% point where it wins --- so they reflect that sampling rather than the pattern effect.
+
+\textbf{Sequential crossover (Table~\ref{tab:crossover}, Q3).} Below the 82.5\% crossover lazy loading keeps the up-front download off the critical path and that saving survives to completion; above it the workload reads enough that lazy loading transfers almost as much as Full Pull without the batching, and loses.
+
+\textbf{Scattered access (Table~\ref{tab:scattered}).} The payload-fetched column is the mechanism: scattered reads saturate the fetched fraction almost immediately (48\% at 1\% density, 97\% by 5\%), so lazy loading has nothing to save above the sparsest densities. This pins its crossover near 1\%, two orders of magnitude below sequential access's 82.5\%.
+
+\textbf{Network and image factors (Table~\ref{tab:params}).} The marginal win rates look flat only because they average the sequential and scattered regimes, which cancel. The factors are not weak, the feature importance shows they strongly scale the magnitude of the difference, they simply do not change the winner once pattern and density are fixed.
+
+\textbf{Predicting the winner (Table~\ref{tab:logit}).} That the cold winner is predictable from pre-startup features alone (AUC 0.86) means the strategy can be chosen before a container launches, from properties a scheduler already knows, and the two-line rule turns this into an operator-usable heuristic at 91.2\%. The near-chance warm AUC (0.58) and the diluted pooled value confirm the signal is cold-specific. With only 76 independent conditions we read the AUC as evidence that the choice is predictable in principle, not as a production-ready classifier.
+
+\textbf{Sign versus magnitude (Table~\ref{tab:effects}).} The two feature-importance measures separate two roles: access pattern and density decide which strategy wins (large under both), whereas payload size and bandwidth decide by how much (a large OLS effect in seconds but a small logistic coefficient), and RTT does neither. On warm restarts every effect collapses toward zero (the same cold-specific structure the other tables show) because a cached image leaves the factors nothing to act on.
+
+\textbf{Costs and tradeoffs.} Lazy loading's gains are conditional. It loses whenever the workload transfers most of the image anyway — all scattered access above ~1\%, and sequential access above ~82.5\% density — and it trades a predictable up-front download for variable, demand-time fetches, requiring a snapshotter and registry that serve range requests. Full Pull, conversely, pays its full download even when the workload reads almost nothing, which is exactly where lazy loading wins biggest.
+
+\textbf{Techniques, what we gained, and what the experiment tells us, (Q5).} No public dataset of paired Full Pull versus lazy-loading runs was available, so we generated our own, measuring both strategies on identical traces on a single local VM. Keeping everything on one machine made the comparison tightly controlled but expensive. Each added factor level multiplies the runs, and a cold trial on a slow, large cell takes minutes, so we could cover only a limited set of combinations and ran each condition once, a tradeoff we detail in the next section. Even within that budget, the experiment answers the question it set out to: the crossover between the two strategies is real and locatable (82.5\% density for sequential access, near 1\% for random-scattered access), and the winner is decidable before a container starts — a result we captured in a two-line rule that reaches 91.2\%. In sum, the results show that access pattern and access density decide which strategy wins, payload size and bandwidth scale how large the difference is, RTT scarcely matters over the range tested, and a warm cache removes the effect altogether. Lazy loading is thus neither universally better nor worse than Full Pull; which to use is a boundary that can be evaluated in advance.
+
+\section{Limitations and Improvement}
+\textbf{Testbed.} The campaign ran on a single local host, a Lima Linux VM (4 vCPU, 16~GiB, SSD-backed) on one physical machine, so absolute times and the exact crossover are specific to that setup. Cloud or second-host replication is future work. The guest was arm64 under virtualization, and CPU architecture and storage behavior can affect results.
+
+\textbf{Factor coverage.} We swept the workload, image, and network factors but not the cache-capacity and system (CPU, memory, disk) factors in our proposal's variable table, and we disabled SOCI background fetching to isolate demand reads; enabling it would likely move the sequential crossover upward. The grid size was bounded by experiment time rather than by design, because each added factor level multiplies the number of paired runs, several factors were sampled at only two levels and the factorial could not be widened further.
+
+\textbf{Measurement fidelity.} Network conditions were emulated on the registry link rather than measured over a real WAN, and emulated levels were realized only approximately. A 15~ms RTT target, for example, measured nearer 14~ms, and the scattered-sparse session's calibrated RTTs (20.6 and 38.6~ms) deviated further from their 15/30~ms targets, so the configured settings we report are nominal and cross-run network comparisons use measured values. Each condition was timed once rather than repeated, so per-condition hardware and scheduling noise is not averaged out, which is a chief reason the cold-start AUC interval is wide, and the first item of future work.
+
+\textbf{Modeling.} The regression is descriptive ($R^2 \approx 0.43$) and both the regression and the rule are validated only within these conditions. With only 76 independent conditions the cold-start AUC carries a wide 95\% grouped-bootstrap interval (about [0.75, 0.94]) and varies across cross-validation schemes and software versions (0.86 to 0.93), and single-split accuracy is less stable still (0.79 to 0.86). We therefore treat these as evidence that the choice is predictable in principle: the two-line rule survives LOCO-CV but remains a heuristic fit to these experiments, not a strategy proven in a production orchestrator.
+
+\section{Conclusion and Future Work}
+\textbf{Conclusion.} A single loading strategy is not best in every situation, and which one wins is largely decided before a container starts. SOCI lazy loading always reaches the workload sooner, but its total-time advantage holds only for sequential access that reads less than about 82.5\% of the image. Scattered access pulls nearly the whole payload regardless of logical density and favors Full Pull at all but the sparsest working sets. Access density and access pattern dominate the outcome, payload size and bandwidth amplify it, and RTT barely matters --- a structure captured by a regression and by a pre-startup predictor with a condition-grouped ROC-AUC of 0.86 that reduces to a simple, 91\%-accurate operator rule. These results confirm the hypothesis and turn ``when should containers use lazy loading?'' into a measurable boundary.
+
+\textbf{Future work.} Several extensions would strengthen these findings. First, we would repeat each condition across multiple runs, and ideally across different machines, to average out hardware-induced variance and tighten the wide confidence interval on the cold-start AUC. Second, we would broaden the parameter space --- more image sizes, access patterns, bandwidth and latency levels, and concurrent-pull scenarios --- to populate additional experimental conditions and test the 82.5\% crossover beyond the current grid. Finally, we would compare alternative machine-learning models, such as tree ensembles or gradient boosting, against the logistic baseline to see whether a richer model improves prediction while preserving the interpretability of the two-line rule.
+
+
+
+\begin{thebibliography}{99}
+\bibitem{ref1} T. Harter, B. Salmon, R. Liu, A. C. Arpaci-Dusseau, and R. H. Arpaci-Dusseau, ``Slacker: Fast Distribution with Lazy Docker Containers,'' in \emph{Proc. 14th USENIX Conf. File and Storage Technologies (FAST '16)}, 2016, pp. 181--195.
+\bibitem{ref2} H. Li, Y. Yuan, R. Du, K. Ma, L. Liu, and W. Hsu, ``DADI: Block-Level Image Service for Agile and Elastic Application Deployment,'' in \emph{Proc. USENIX Annual Technical Conference (ATC '20)}, 2020, pp. 727--740.
+\bibitem{ref3} A. Wang et al., ``FaaSNet: Scalable and Fast Provisioning of Custom Serverless Container Runtimes at Alibaba Cloud Function Compute,'' in \emph{Proc. USENIX ATC '21}, 2021, pp. 443--457.
+\bibitem{ref4} J. L. Chen, D. Liaqat, M. Gabel, and E. de Lara, ``Starlight: Fast Container Provisioning on the Edge and over the WAN,'' in \emph{Proc. 19th USENIX Symp. Networked Systems Design and Implementation (NSDI '22)}, 2022, pp. 35--50.
+\bibitem{ref5} Y. Liu et al., ``FlacIO: Flat and Collective I/O for Container Image Service,'' in \emph{Proc. 23rd USENIX FAST '25}, 2025, pp. 87--101.
+\bibitem{ref6} L. Wang, J. Du, Y. Yang, Q. Wu, T. Liu, and H. Wu, ``CoFS: A Filesystem for Fast Container Startup,'' in \emph{Proc. 24th USENIX FAST '26}, 2026, pp. 415--423.
+\bibitem{ref7} S. Gotanda and T. Shinagawa, ``Highly Compatible Fast Container Startup with Lazy Layer Pull,'' in \emph{Proc. IEEE Int. Conf. Cloud Engineering (IC2E)}, 2021.
+\bibitem{ref8} A. A. Majeed, P. Kilpatrick, I. Spence, and B. Varghese, ``Performance Estimation of Container-Based Cloud-to-Fog Offloading,'' arXiv:1909.04945, 2019.
+\bibitem{ref9} J. Thompson, W. Mesard, J. Butler, S. S. B. Rajakumar, and H. Wang, ``Seekable OCI: Lazy-Loading Container Images via Range-Request Indexing,'' arXiv:2607.06868, 2026.
+\bibitem{ref10} G. Kliukovkin, ``The Lazy Pod That Lies: Deferred Cost and Failure Semantics of Lazy Container Image Pulling for Model Serving on Kubernetes,'' arXiv:2608.19412, 2026.
+\bibitem{ref11} AWS Labs, ``SOCI Snapshotter,'' GitHub repository, \url{https://github.com/awslabs/soci-snapshotter}.
+\bibitem{ref12} containerd, ``Stargz Snapshotter and eStargz: Fast Container Image Distribution with Lazy Pulling,'' GitHub repository, \url{https://github.com/containerd/stargz-snapshotter}.
+\bibitem{ref13} Dragonfly Community, ``Nydus: A High-Performance On-Demand Filesystem for Container Image and Data Distribution,'' GitHub repository, \url{https://github.com/dragonflyoss/nydus}.
+\bibitem{ref14} M. Brooker, M. Danilov, C. Greenwood, and P. Piwonka, ``On-demand Container Loading in AWS Lambda,'' in \emph{Proc. USENIX ATC '23}, 2023, pp. 315--328.
+\bibitem{ref15} Google, ``CRFS: Container Registry Filesystem,'' GitHub repository, \url{https://github.com/google/crfs}.
+\end{thebibliography}
+
+\end{document}
